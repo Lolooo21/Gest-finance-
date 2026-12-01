@@ -20,7 +20,7 @@ x-hardening: &hardening
 services:
   postgres:
     <<: *hardening
-    image: postgres:16.15-alpine
+    image: postgres:16.16-alpine
     user: "70:70"
     environment:
       POSTGRES_USER: gest

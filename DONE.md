@@ -1,5 +1,13 @@
 # DONE — réalisé
 
+## Veille de sécurité : reconstruction automatique réparée, PostgreSQL 16.16 (décembre 2026)
+- Constat (veille du 30 novembre 2026, issue #58) : le job « reconstruction » échouait avant toute comparaison (`age-keygen est requis…`) ; le 23 novembre, la création de l'issue avait échoué faute d'étiquette `securite`.
+- `.github/workflows/publication-auto.yml` : installe `age` avant de préparer les secrets de test de la reconstruction.
+- `.github/workflows/veille-securite.yml` : issue créée sans l'étiquette si elle n'existe pas ; recherche de l'issue existante par son titre.
+- `infra/docker/compose.prod.yml` : PostgreSQL 16.15 → **16.16** (mise à jour mineure, mêmes données ; Trivy : 54 → 35 failles hautes ou critiques corrigeables, série krb5 corrigée). Les 26 failles restantes de `gosu` (Go ancien dans l'image officielle) ne s'appliquent pas : le conteneur tourne déjà en utilisateur 70, l'image ne passe donc pas par `gosu`.
+- `infra/backup/Dockerfile` : `apk upgrade` avant l'installation, pour que les paquets de l'image de base (OpenSSL) prennent leurs correctifs ; l'API le faisait déjà (`apt-get upgrade`).
+- Tests : `infra.test.ts` (age installé avant les secrets de test) ; actionlint sans remarque ; analyse Trivy locale des deux images PostgreSQL.
+
 ## CI : retentatives des téléchargements fragiles (novembre 2026)
 - Cause : trois faux échecs le 24 novembre 2026, sans rapport avec le code — coupures de `proxy.golang.org` / `sum.golang.org` (« stream error … INTERNAL_ERROR ») pendant la construction de Caddy, et « 429 Too Many Requests » du miroir de la base de failles Trivy (`mirror.gcr.io`).
 - `infra/docker/proxy.Dockerfile` : `go get` + `go mod tidy` retentés jusqu'à 5 fois (attente 10, 20, 30, 40 s), cache BuildKit des modules Go (`id=go-mod`) pour garder ce qui est déjà téléchargé d'un essai à l'autre.
