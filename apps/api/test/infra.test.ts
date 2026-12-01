@@ -257,6 +257,13 @@ describe("scripts d'exploitation", () => {
     }
   });
 
+  it("la reconstruction automatique installe age avant de préparer les secrets de test", () => {
+    const text = read(".github/workflows/publication-auto.yml");
+    const install = text.indexOf("apt-get install -y -qq age");
+    expect(install, "installation de age").toBeGreaterThan(-1);
+    expect(install, "age installé avant init-secrets").toBeLessThan(text.indexOf("sh infra/scripts/init-secrets.sh --ci > /dev/null"));
+  });
+
   it("init-secrets ne régénère jamais un secret existant et restreint les droits", () => {
     const text = read("infra/scripts/init-secrets.sh");
     expect(text).toContain("existe déjà");
