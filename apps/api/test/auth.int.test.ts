@@ -127,12 +127,15 @@ describe("2FA TOTP", () => {
     const setup = await post(app, "/auth/2fa/setup", undefined, { access: s.access! });
     const { secret } = setup.json();
     expect((await post(app, "/auth/2fa/enable", { code: "000000" }, { access: s.access! })).statusCode).toBe(401);
-    expect((await post(app, "/auth/2fa/enable", { code: authenticator.generate(secret) }, { access: s.access! })).statusCode).toBe(200);
+    // Même code réutilisé pour le test d'anti-rejeu : en le régénérant, un passage de pas (30 s) entre les deux appels donnait un
+    // code différent, légitimement accepté (test instable).
+    const used = authenticator.generate(secret);
+    expect((await post(app, "/auth/2fa/enable", { code: used }, { access: s.access! })).statusCode).toBe(200);
 
     const noCode = await post(app, "/auth/login", { email: owner().email, password: owner().password });
     expect(noCode.statusCode).toBe(401);
     // Anti-rejeu : le code qui a servi à l'activation est refusé ; celui du pas suivant (dans la fenêtre de tolérance) passe, une fois.
-    const replay = await post(app, "/auth/login", { email: owner().email, password: owner().password, totp: authenticator.generate(secret) });
+    const replay = await post(app, "/auth/login", { email: owner().email, password: owner().password, totp: used });
     expect(replay.statusCode).toBe(401);
     const next = authenticator.clone({ epoch: Date.now() + 30_000 }).generate(secret);
     const withCode = await post(app, "/auth/login", { email: owner().email, password: owner().password, totp: next });

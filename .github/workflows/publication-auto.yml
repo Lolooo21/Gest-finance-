@@ -39,6 +39,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with: { ref: main, fetch-depth: 0 }
+      # La reconstruction prépare des secrets de test (sh infra/scripts/init-secrets.sh --ci), qui exigent age-keygen :
+      # absent des machines GitHub, il faisait échouer la veille du lundi avant toute comparaison (30 novembre 2026).
+      - name: Installer age
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq age
       - name: Dernière version
         id: version
         run: |

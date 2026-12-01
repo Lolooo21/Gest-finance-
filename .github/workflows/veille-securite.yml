@@ -69,7 +69,10 @@ jobs:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           gh label create securite --color B60205 --description "Veille et correctifs de sécurité" 2>/dev/null || true
-          number="$(gh issue list --state open --label securite --json number,title --jq ".[] | select(.title == \"$ISSUE_TITLE\") | .number" | head -n1)"
+          # Sans l'étiquette (création refusée), l'issue est créée sans elle plutôt que de faire échouer la veille (23 novembre 2026).
+          label=""
+          if gh label list --limit 200 --json name --jq '.[].name' | grep -qx securite; then label="securite"; fi
+          number="$(gh issue list --state open --search "in:title \"$ISSUE_TITLE\"" --json number,title --jq ".[] | select(.title == \"$ISSUE_TITLE\") | .number" | head -n1)"
           {
             cat veille/rapport.md
             echo
@@ -82,7 +85,7 @@ jobs:
               gh issue edit "$number" --body-file veille/issue.md
               gh issue comment "$number" --body "Toujours des failles à corriger au $(date -u '+%Y-%m-%d') : $RUN_URL"
             else
-              gh issue create --title "$ISSUE_TITLE" --label securite --body-file veille/issue.md
+              gh issue create --title "$ISSUE_TITLE" ${label:+--label "$label"} --body-file veille/issue.md
             fi
           elif [ -n "$number" ]; then
             gh issue close "$number" --comment "Plus aucune faille haute ou critique corrigeable au $(date -u '+%Y-%m-%d') : $RUN_URL"
