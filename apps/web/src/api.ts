@@ -79,7 +79,12 @@ export interface SavingsOverview {
 export type BudgetStatus = "OK" | "WARNING" | "EXCEEDED";
 export interface BudgetEvaluation {
   month: string; limitCents: number; carryOverCents: number; availableCents: number; spentCents: number; remainingCents: number; percent: number; status: BudgetStatus;
+  /** Premier jour compté (création ou dernière remise à zéro) et dernier jour compté (fin du mois en cours). */
+  since?: string; until?: string;
 }
+/** Une sortie (ou un remboursement) comptée dans un budget. */
+export interface BudgetMovement { date: string; label: string; account: string; amountCents: number; recurring: boolean; sourceId: string }
+export interface BudgetDetail { categoryId: string; name: string; since: string; until: string; items: BudgetMovement[]; spentCents: number }
 export interface CategoryView { id: string; name: string; monthlyBudgetCents: number | null; rollover: boolean; color?: string | null; resetAt?: string | null; spentCents: number; budget: BudgetEvaluation | null }
 export interface BudgetsOverview { month: string; categories: CategoryView[]; uncategorizedSpentCents: number; totals: { availableCents: number; spentCents: number } }
 
