@@ -189,7 +189,7 @@ export function Home({ onGo, reviewOpen, onReview }: { onGo: (tab: Tab) => void;
       <AccountsCard accounts={accounts.data ?? []} canEdit={me.data?.role === "OWNER" || me.data?.role === "ADULT"} onGo={() => onGo("operations")} />
 
       <section aria-label="Budgets en cours" className="space-y-2">
-        <CardHeader title="Budgets en cours" help="Dépensé ce mois-ci sur le plafond de chaque budget, les plus entamés d'abord."
+        <CardHeader title="Budgets en cours" help="Dépensé depuis la dernière remise à zéro, sur le plafond de chaque budget ; les plus entamés d'abord."
           action={<button type="button" onClick={() => onGo("budgets")} className={linkClass}>Tout voir</button>} />
         <div className={`${cardClass} space-y-3`}>
           {budgets.slice(0, 3).map((b) => {

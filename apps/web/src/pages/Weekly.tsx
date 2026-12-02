@@ -111,7 +111,7 @@ export function WeeklyReviewPanel({ reminder, open, onOpen, onClose, banner = tr
               )}
               {review.data.budgets && review.data.budgets.length > 0 && (
                 <div aria-label="Budgets">
-                  <h3 className="mt-4 text-sm font-semibold">Budgets du mois</h3>
+                  <h3 className="mt-4 text-sm font-semibold">Budgets</h3>
                   <ul className="divide-y text-sm">
                     {review.data.budgets.map((b) => (
                       <li key={b.id} className="flex justify-between gap-3 py-2">

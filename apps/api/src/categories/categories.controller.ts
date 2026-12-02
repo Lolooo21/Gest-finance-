@@ -11,7 +11,7 @@ import { PrismaService } from "../prisma/prisma.service.js";
 import { CategoriesService } from "./categories.service.js";
 import { CategorizerService } from "./categorizer.service.js";
 
-const firstOfMonth = () => toDate(`${toIso(new Date()).slice(0, 7)}-01`);
+const today = () => toDate(toIso(new Date()));
 
 /** Un nom déjà pris dans le foyer : message clair plutôt qu'une erreur 500. */
 function duplicateName(e: unknown): never {
@@ -37,6 +37,12 @@ export class CategoriesController {
   @Get()
   list(@CurrentUser() user: AuthUser, @Query(new ZodPipe(BudgetQuery)) q: BudgetQuery) {
     return this.categories.budgets(user.householdId, q.month ?? toIso(new Date()).slice(0, 7), { scope: q.scope, userId: user.userId });
+  }
+
+  /** Détail d'un budget : les sorties comptées depuis sa création ou sa dernière remise à zéro (date, libellé, compte, montant). */
+  @Get(":id/expenses")
+  expenses(@CurrentUser() user: AuthUser, @Param("id", ParseUUIDPipe) id: string, @Query(new ZodPipe(BudgetQuery)) q: BudgetQuery) {
+    return this.categories.movements(user.householdId, id, { scope: q.scope, userId: user.userId });
   }
 
   /** Règles de catégorisation (saisies et apprises), les plus utilisées d'abord. */
@@ -92,7 +98,8 @@ export class CategoriesController {
       .create({
         data: {
           householdId: user.householdId, name: dto.name, monthlyBudgetCents: dto.monthlyBudgetCents, rollover: dto.rollover, color: dto.color,
-          budgetSince: dto.monthlyBudgetCents ? firstOfMonth() : null,
+          // Le budget compte à partir du jour de sa création ; il ne repart à zéro que sur demande (bouton « Remettre à zéro »).
+          budgetSince: dto.monthlyBudgetCents ? today() : null,
         },
       })
       .catch(duplicateName);
@@ -100,13 +107,13 @@ export class CategoriesController {
     return { id: category.id };
   }
 
-  /** Le reliquat se compte à partir du mois où le budget est fixé : en ajouter un ne réécrit pas les mois passés. */
+  /** Ajouter un plafond à une catégorie le fait compter à partir d'aujourd'hui ; le modifier ne remet pas le compteur à zéro. */
   @Put(":id")
   @Roles("OWNER", "ADULT")
   async update(@CurrentUser() user: AuthUser, @Param("id", ParseUUIDPipe) id: string, @Body(new ZodPipe(CategoryDto)) dto: CategoryDto) {
     const current = await this.prisma.category.findFirst({ where: { id, householdId: user.householdId } });
     if (!current) throw new NotFoundException();
-    const budgetSince = !dto.monthlyBudgetCents ? null : (current.budgetSince ?? firstOfMonth());
+    const budgetSince = !dto.monthlyBudgetCents ? null : (current.budgetSince ?? today());
     const budgetResetAt = !dto.monthlyBudgetCents ? null : current.budgetResetAt;
     await this.prisma.category
       .update({ where: { id }, data: { name: dto.name, monthlyBudgetCents: dto.monthlyBudgetCents, rollover: dto.rollover, color: dto.color, budgetSince, budgetResetAt } })
@@ -116,8 +123,8 @@ export class CategoriesController {
   }
 
   /**
-   * Remise à zéro du budget : il repart d'aujourd'hui. Les dépenses déjà faites ce mois-ci et le reliquat reporté ne comptent
-   * plus ; aucune opération n'est supprimée (elles restent dans l'historique et dans le reste à vivre).
+   * Remise à zéro du budget, seule façon de le faire repartir (aucune remise à zéro automatique en début de mois) : il compte à
+   * partir d'aujourd'hui. Aucune opération n'est supprimée (elles restent dans l'historique et dans le reste à vivre).
    */
   @Post(":id/reset")
   @HttpCode(200)
@@ -126,10 +133,10 @@ export class CategoriesController {
     const current = await this.prisma.category.findFirst({ where: { id, householdId: user.householdId }, select: { monthlyBudgetCents: true } });
     if (!current) throw new NotFoundException();
     if (!current.monthlyBudgetCents) throw new BadRequestException("Cette catégorie n'a pas de budget à remettre à zéro");
-    const today = toIso(new Date());
-    await this.prisma.category.update({ where: { id }, data: { budgetSince: firstOfMonth(), budgetResetAt: toDate(today) } });
+    const resetAt = toIso(new Date());
+    await this.prisma.category.update({ where: { id }, data: { budgetResetAt: toDate(resetAt) } });
     await this.audit.record(user.householdId, user.userId, "category.budget_reset");
-    return { resetAt: today };
+    return { resetAt };
   }
 
   @Delete(":id")

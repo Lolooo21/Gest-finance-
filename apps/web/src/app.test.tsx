@@ -968,7 +968,7 @@ describe("objectifs d'épargne", () => {
 });
 
 describe("budgets par catégorie", () => {
-  const budget = (over: object = {}) => ({ month: "2026-11", limitCents: 40_000, carryOverCents: 5_000, availableCents: 45_000, spentCents: 37_000, remainingCents: 8_000, percent: 82, status: "WARNING", ...over });
+  const budget = (over: object = {}) => ({ month: "2026-11", since: "2026-11-01", until: "2026-11-30", limitCents: 45_000, carryOverCents: 0, availableCents: 45_000, spentCents: 37_000, remainingCents: 8_000, percent: 82, status: "WARNING", ...over });
   const overview = (over: object = {}) => ({
     month: "2026-11",
     categories: [
@@ -993,8 +993,11 @@ describe("budgets par catégorie", () => {
     await within(panel).findByText("Courses");
     expect(within(panel).getByRole("progressbar", { name: "Budget Courses" })).toHaveAttribute("aria-valuenow", "82");
     expect(within(panel).getByText("80 % atteints")).toBeInTheDocument();
-    expect(panel.textContent?.replace(/\s/g, " ")).toMatch(/dont 50,00 € reportés/);
-    expect(panel.textContent?.replace(/\s/g, " ")).toMatch(/Reste 80,00 € ce mois-ci/);
+    // Plus de remise à zéro au 1er du mois : la période du budget est affichée, sans reliquat reporté.
+    expect(panel.textContent?.replace(/\s/g, " ")).not.toMatch(/reportés/);
+    expect(panel.textContent?.replace(/\s/g, " ")).toMatch(/Reste 80,00 €\./);
+    expect(panel.textContent?.replace(/\s/g, " ")).toMatch(/Sorties comptées depuis le 1 novembre 2026/);
+    expect(within(panel).getByText(/ne repart jamais tout seul en début de mois/)).toBeInTheDocument();
     expect(panel.textContent?.replace(/\s/g, " ")).toMatch(/Dépensé ce mois-ci : 20,00 € \(sans budget\)/);
     expect(panel.textContent?.replace(/\s/g, " ")).toMatch(/Dépenses sans catégorie ce mois-ci : 15,00 €/);
     // La catégorie apparaît aussi dans la liste des opérations.
@@ -1032,11 +1035,42 @@ describe("budgets par catégorie", () => {
     expect(calls.some((c) => c.method === "POST" && c.url === "/categories")).toBe(false);
     await user.clear(within(panel).getByLabelText("Budget mensuel"));
     await user.type(within(panel).getByLabelText("Budget mensuel"), "400");
-    await user.click(within(panel).getByLabelText(/Reporter ce qui reste/));
+    expect(within(panel).queryByLabelText(/Reporter ce qui reste/)).not.toBeInTheDocument();
     await user.click(within(panel).getByRole("radio", { name: "Lavande" }));
     await user.click(within(panel).getByRole("button", { name: "Créer le budget" }));
     await waitFor(() => expect(calls.some((c) => c.method === "POST" && c.url === "/categories")).toBe(true));
-    expect(calls.find((c) => c.method === "POST" && c.url === "/categories")?.body).toEqual({ name: "Courses", monthlyBudgetCents: 40_000, rollover: true, color: "lavande" });
+    expect(calls.find((c) => c.method === "POST" && c.url === "/categories")?.body).toEqual({ name: "Courses", monthlyBudgetCents: 40_000, rollover: false, color: "lavande" });
+  });
+
+  it("affiche le détail d'un budget : chaque sortie avec date, libellé, compte, montant, et le total", async () => {
+    const calls = mockApi(base((m, u) => {
+      if (u === "/categories" && m === "GET") return { json: overview() };
+      if (u === "/categories/k1/expenses" && m === "GET") {
+        return { json: { categoryId: "k1", name: "Courses", since: "2026-11-01", until: "2026-11-30", spentCents: 36_000, items: [
+          { date: "2026-11-20", label: "Marché du samedi", account: "Courant", amountCents: -2_500, recurring: false, sourceId: "t1" },
+          { date: "2026-11-10", label: "Panier bio", account: "Joint", amountCents: -3_000, recurring: true, sourceId: "r1" },
+          { date: "2026-11-05", label: "Remboursement", account: "Courant", amountCents: 1_000, recurring: false, sourceId: "t2" },
+        ] } };
+      }
+      return undefined as never;
+    }));
+    startAt("#budgets");
+    renderApp();
+    const user = userEvent.setup();
+    const panel = await screen.findByLabelText("Budgets du mois");
+    await user.click(await within(panel).findByRole("button", { name: "Détail de Courses" }));
+    const detail = await within(panel).findByRole("region", { name: "Sorties de Courses" });
+    expect(await within(detail).findByText("Marché du samedi")).toBeInTheDocument();
+    const text = detail.textContent?.replace(/\s/g, " ") ?? "";
+    expect(text).toMatch(/Du 1 novembre 2026 au 30 novembre 2026 · 3 opérations/);
+    expect(text).toMatch(/20 novembre 2026 · Courant/);
+    expect(text).toMatch(/Panier bio10 novembre 2026 · Joint · récurrente/);
+    expect(text).toMatch(/-25,00 €/);
+    expect(text).toMatch(/Total dépensé \(remboursements déduits\)360,00 €/);
+    expect(calls.some((c) => c.url === "/categories/k1/expenses")).toBe(true);
+    // Le bouton referme le détail.
+    await user.click(within(panel).getByRole("button", { name: "Détail de Courses" }));
+    expect(within(panel).queryByRole("region", { name: "Sorties de Courses" })).not.toBeInTheDocument();
   });
 
   it("ajoute une dépense ponctuelle directement dans un budget et remet un budget à zéro après confirmation", async () => {

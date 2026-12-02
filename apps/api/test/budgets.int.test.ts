@@ -19,7 +19,9 @@ const day = (d: number) => `${month()}-${String(d).padStart(2, "0")}`;
 const newAccount = async (c: Cookies) => (await post(app, "/accounts", { name: "Courant", type: "CHECKING", initialBalanceCents: 0 }, c)).json().id as string;
 const newCategory = async (c: Cookies, body: object) => (await post(app, "/categories", body, c)).json().id as string;
 const overview = async (c: Cookies, query = "") => (await get(app, `/categories${query}`, c)).json();
-const spend = (c: Cookies, accountId: string, amountCents: number, categoryId: string | null, date = day(1)) =>
+const today = () => new Date().toISOString().slice(0, 10);
+// Par défaut, la dépense est datée d'aujourd'hui : un budget ne compte qu'à partir du jour de sa création.
+const spend = (c: Cookies, accountId: string, amountCents: number, categoryId: string | null, date = today()) =>
   post(app, "/transactions", { accountId, amountCents, date, label: "Dépense", categoryId }, c);
 
 describe("catégories et budgets", () => {
@@ -86,22 +88,24 @@ describe("catégories et budgets", () => {
     expect((await get(app, "/recurring-rules", c)).json()[0].categoryId).toBeNull();
   });
 
-  it("modifie un budget, reporte le reliquat à partir du mois du budget, et libère les opérations à la suppression", async () => {
+  it("modifie un budget, ne le remet jamais à zéro au changement de mois, et libère les opérations à la suppression", async () => {
     const c = await register();
     const acc = await newAccount(c);
     const id = await newCategory(c, { name: "Courses" });
     await spend(c, acc, -1_000, id);
     expect((await put(`/categories/${id}`, { name: "Alimentation", monthlyBudgetCents: 10_000, rollover: true }, c)).statusCode).toBe(200);
     const [cat] = (await overview(c)).categories;
-    expect(cat).toMatchObject({ name: "Alimentation", rollover: true, budget: { carryOverCents: 0, availableCents: 10_000, spentCents: 1_000 } });
+    expect(cat).toMatchObject({ name: "Alimentation", budget: { since: today(), carryOverCents: 0, availableCents: 10_000, spentCents: 1_000 } });
 
-    // Le budget ne vaut qu'à partir du mois où il est fixé : le mois précédent n'en a pas.
+    // Le budget ne vaut qu'à partir du jour où il est fixé : le mois précédent n'en a pas.
     const [y, m] = month().split("-").map(Number) as [number, number];
     const previous = new Date(Date.UTC(y, m - 2, 1)).toISOString().slice(0, 7);
     expect((await overview(c, `?month=${previous}`)).categories[0].budget).toBeNull();
-    // Le mois suivant reçoit le reliquat (9 000) en plus de son plafond.
-    const next = new Date(Date.UTC(y, m, 1)).toISOString().slice(0, 7);
-    expect((await overview(c, `?month=${next}`)).categories[0].budget).toMatchObject({ carryOverCents: 9_000, availableCents: 19_000 });
+    // Le mois suivant, rien ne repart à zéro : les dépenses s'ajoutent à celles de ce mois-ci, sans reliquat ni report.
+    const next = new Date(Date.UTC(y, m, 5)).toISOString().slice(0, 10);
+    await spend(c, acc, -2_500, id, next);
+    expect((await overview(c)).categories[0].budget).toMatchObject({ spentCents: 1_000 });
+    expect((await overview(c, `?month=${next.slice(0, 7)}`)).categories[0].budget).toMatchObject({ since: today(), carryOverCents: 0, availableCents: 10_000, spentCents: 3_500, remainingCents: 6_500 });
 
     expect((await put(`/categories/${id}`, { name: "Alimentation", monthlyBudgetCents: null }, c)).statusCode).toBe(200);
     expect((await admin.category.findUniqueOrThrow({ where: { id } })).budgetSince).toBeNull();
@@ -111,6 +115,34 @@ describe("catégories et budgets", () => {
     expect((await del(`/categories/${id}`, c)).statusCode).toBe(404);
     expect((await get(app, "/transactions", c)).json()[0].categoryId).toBeNull();
     expect((await overview(c)).uncategorizedSpentCents).toBe(1_000);
+  });
+
+  it("détaille les sorties d'un budget (libellé, compte, montant, récurrences comprises) dans la vue choisie", async () => {
+    const c = await register();
+    const acc = await newAccount(c);
+    const courses = await newCategory(c, { name: "Courses", monthlyBudgetCents: 40_000 });
+    await spend(c, acc, -4_250, courses);
+    await post(app, "/transactions", { accountId: acc, amountCents: 1_000, date: today(), label: "Remboursement", categoryId: courses }, c);
+    await spend(c, acc, -9_999, null); // hors budget
+    await post(app, "/recurring-rules", { accountId: acc, label: "Panier bio", amountCents: -3_000, frequency: "MONTHLY", start: today(), categoryId: courses }, c);
+    const res = await get(app, `/categories/${courses}/expenses`, c);
+    expect(res.statusCode).toBe(200);
+    const detail = res.json();
+    expect(detail).toMatchObject({ categoryId: courses, name: "Courses", since: today(), spentCents: 6_250 });
+    expect(detail.items).toHaveLength(3);
+    expect(detail.items).toEqual(expect.arrayContaining([
+      expect.objectContaining({ date: today(), label: "Dépense", account: "Courant", amountCents: -4_250, recurring: false }),
+      expect.objectContaining({ label: "Remboursement", amountCents: 1_000, recurring: false }),
+      expect.objectContaining({ date: today(), label: "Panier bio", account: "Courant", amountCents: -3_000, recurring: true }),
+    ]));
+    // Même total que la jauge du budget.
+    expect((await overview(c)).categories[0].budget.spentCents).toBe(6_250);
+    // Vue « mes comptes » : le compte joint n'en fait pas partie.
+    expect((await get(app, `/categories/${courses}/expenses?scope=personal`, c)).json().items).toEqual([]);
+    // Autre foyer, sans session, identifiant invalide.
+    expect((await get(app, `/categories/${courses}/expenses`, await register(2))).statusCode).toBe(404);
+    expect((await get(app, `/categories/${courses}/expenses`)).statusCode).toBe(401);
+    expect((await get(app, "/categories/pas-un-uuid/expenses", c)).statusCode).toBe(400);
   });
 
   it("enregistre une couleur pastel et refuse une couleur hors palette", async () => {

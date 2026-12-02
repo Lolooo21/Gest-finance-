@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { budgetStatus, categorySpent, evaluateBudget, type CategorizedOneOff, type CategorizedRule } from "./index.js";
+import { budgetStatus, categoryMovements, categorySpent, categorySpentBetween, evaluateBudget, evaluateEnvelope, type CategorizedOneOff, type CategorizedRule } from "./index.js";
 
 const rules: CategorizedRule[] = [
   { id: "netflix", categoryId: "loisirs", amountCents: -1_500, frequency: "MONTHLY", start: "2026-01-10" },
@@ -79,5 +79,36 @@ describe("évaluation d'un budget", () => {
 
   it("refuse un plafond nul ou négatif", () => {
     expect(() => evaluateBudget({ ...budget, limitCents: 0 }, "courses", "2026-03", [], [])).toThrow(RangeError);
+  });
+});
+
+describe("budget enveloppe (remise à zéro manuelle seulement)", () => {
+  it("compte les dépenses depuis la remise à zéro, d'un mois sur l'autre, sans repartir au 1er", () => {
+    const oneOffs = [tx("2026-02-20", -9_000), tx("2026-03-10", -10_000), tx("2026-04-05", -5_000), tx("2026-04-06", 1_000)];
+    const e = evaluateEnvelope({ limitCents: 40_000, startDate: "2026-03-01" }, "courses", "2026-04-30", [], oneOffs);
+    expect(e).toEqual({
+      month: "2026-04", since: "2026-03-01", until: "2026-04-30", limitCents: 40_000, carryOverCents: 0, availableCents: 40_000,
+      spentCents: 14_000, remainingCents: 26_000, percent: 35, status: "OK",
+    });
+    // Récurrences comprises : 5 lundis en mars 2026 + 4 en avril (6, 13, 20, 27), 2 000 chacun.
+    expect(categorySpentBetween("courses", "2026-03-01", "2026-04-30", rules, [])).toBe(18_000);
+    expect(evaluateEnvelope({ limitCents: 10_000, startDate: "2026-03-01" }, "courses", "2026-04-30", rules, oneOffs).status).toBe("EXCEEDED");
+  });
+
+  it("ne compte rien si la période est vide et refuse un plafond nul", () => {
+    expect(categorySpentBetween("courses", "2026-05-01", "2026-04-30", rules, [tx("2026-04-10", -1_000)])).toBe(0);
+    expect(() => evaluateEnvelope({ limitCents: 0, startDate: "2026-03-01" }, "courses", "2026-03-31", [], [])).toThrow(RangeError);
+  });
+
+  it("détaille les sorties de la période, récurrences comprises, les plus récentes d'abord", () => {
+    const oneOffs = [{ ...tx("2026-03-03", -4_000), id: "t1" }, { ...tx("2026-03-03", -1_000), id: "t0" }, { ...tx("2026-03-20", 500), id: "t2" }, { ...tx("2026-02-28", -9_000), id: "old" }, { ...tx("2026-03-05", -7_000, "loisirs"), id: "x" }];
+    const list = categoryMovements("courses", "2026-03-01", "2026-03-10", rules, oneOffs);
+    expect(list).toEqual([
+      { date: "2026-03-09", amountCents: -2_000, sourceId: "marche", recurring: true },
+      { date: "2026-03-03", amountCents: -1_000, sourceId: "t0", recurring: false },
+      { date: "2026-03-03", amountCents: -4_000, sourceId: "t1", recurring: false },
+      { date: "2026-03-02", amountCents: -2_000, sourceId: "marche", recurring: true },
+    ]);
+    expect(categoryMovements("courses", "2026-04-01", "2026-03-31", rules, oneOffs)).toEqual([]);
   });
 });
