@@ -87,8 +87,8 @@ Statuts : `À faire` · `En cours` · `En test` · `Terminé` (voir DONE.md)
 | Tâche | Statut |
 |---|---|
 | Unitaires `finance-core` (100 %) | Terminé |
-| Intégration API (Postgres réel) | Terminé (253 tests, exécutés par la CI) |
-| Tests du front (Vitest + Testing Library) | Terminé (112 tests) |
+| Intégration API (Postgres réel) | Terminé (256 tests, exécutés par la CI) |
+| Tests du front (Vitest + Testing Library) | Terminé (113 tests) |
 | E2E Playwright | À faire |
 | Sécurité (SAST, DAST, dépendances, images) | Terminé hors DAST : Semgrep, CodeQL, audit des dépendances, Trivy, Gitleaks en CI ; tests CSRF, force brute, sessions, JWT, injection SQL (jalon 14) ; ZAP (DAST) à faire |
 
@@ -110,7 +110,7 @@ Priorité : **P1** = MVP évolutif · **P2** = version 2 · **P3** = plus tard.
 | Idée | Prio | Notes / ajustements |
 |---|---|---|
 | Reste à vivre prévisionnel à 30/60/90 jours | P1 · **Terminé (jalon 9a)** | Réutilise `occurrences()` et `resteAVivre()` de `finance-core` ; ajouter une fonction `projectBalance()` pure + alerte si solde projeté < 0 |
-| Enveloppes et budgets par catégorie, alerte à 80 % du plafond | P1 · **Terminé (jalon 10)** ; reste : notification push quand un budget passe 80 %/100 %, budgets par membre | Alerte à 80 % et 100 %, report optionnel du reliquat au mois suivant |
+| Enveloppes et budgets par catégorie, alerte à 80 % du plafond | P1 · **Terminé (jalon 10)** ; remise à zéro manuelle seulement et détail des sorties (décembre 2026) ; reste : notification push quand un budget passe 80 %/100 %, budgets par membre | Alerte à 80 % et 100 %, report optionnel du reliquat au mois suivant |
 | Provisions lissées des dépenses annuelles (impôts, assurances, vacances, rentrée) | P2 | Mensualité = montant annuel / 12 déduite du reste à vivre ; lien avec les enveloppes |
 | Simulateur « et si ? » (crédit, changement de salaire, dépense ponctuelle) | P2 | Scénarios non persistés dans les vraies données, comparés au prévisionnel ; s'appuie sur `projectBalance()` |
 

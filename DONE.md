@@ -1,5 +1,15 @@
 # DONE — réalisé
 
+## Budgets : remise à zéro manuelle seulement, détail des sorties (décembre 2026)
+- Demande : plus de remise à zéro automatique des budgets au 1er du mois ; un bouton « Détail » par budget pour voir chaque sortie associée.
+- `packages/finance-core/src/budgets.ts` : `categorySpentBetween` (dépenses nettes entre deux dates), `evaluateEnvelope` (plafond sur la période depuis la création ou la dernière remise à zéro, sans reliquat ni report ; `since`, `until`), `categoryMovements` (sorties et remboursements de la période, occurrences récurrentes comprises, les plus récentes d'abord). `evaluateBudget` (mensuel avec report) reste disponible mais n'est plus utilisé. Tests : `budgets.test.ts`.
+- `apps/api/src/categories/categories.service.ts` : `budgetStart` (la plus récente de la création et de la remise à zéro) ; `budgets()` évalue chaque budget en enveloppe jusqu'à la fin du mois consulté ; `movements()` pour le détail (libellé, compte, montant, récurrente), même vue de comptes que la liste.
+- `apps/api/src/categories/categories.controller.ts` : `GET /categories/:id/expenses` (préfixe `/categories` déjà déclaré) ; un nouveau budget compte à partir du jour de sa création ; la remise à zéro ne fixe plus que `budgetResetAt`.
+- `infra/docker/proxy.Dockerfile` : `apk upgrade` dans l'image finale (failles BusyBox et OpenSSL d'Alpine publiées le 2 décembre 2026, détectées par le scan Trivy de la CI ; 0 après mise à jour).
+- Migration `20261202090000_budgets_sans_remise_auto` : les budgets existants partent du 1er du mois en cours (sauf remise à zéro plus récente), pour ne pas cumuler d'un coup les mois passés.
+- `apps/web/src/pages/Budgets.tsx` : case « Reporter ce qui reste » retirée, « Plafond (€) » avec explication, « Sorties comptées depuis le … », mode d'emploi et confirmation de remise à zéro réécrits, bouton **« Détail »** (`BudgetDetailList` : période, chaque sortie avec date, libellé, compte, montant, « récurrente », total remboursements déduits). Accueil et bilan : libellés sans « du mois ».
+- Tests : API `budgets.int.test.ts` (pas de remise à zéro au changement de mois, budget compté depuis sa création, détail des sorties avec récurrences et remboursements, vue « mes comptes », autre foyer 404, sans session 401) ; front `app.test.tsx` (période affichée, plus de report, détail ouvert et refermé).
+
 ## Veille de sécurité : reconstruction automatique réparée, PostgreSQL 16.16 (décembre 2026)
 - Constat (veille du 30 novembre 2026, issue #58) : le job « reconstruction » échouait avant toute comparaison (`age-keygen est requis…`) ; le 23 novembre, la création de l'issue avait échoué faute d'étiquette `securite`.
 - `.github/workflows/publication-auto.yml` : installe `age` avant de préparer les secrets de test de la reconstruction.

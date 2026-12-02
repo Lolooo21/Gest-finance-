@@ -37,7 +37,10 @@ RUN --mount=type=cache,id=go-mod,target=/go/pkg/mod \
     && go build -trimpath -ldflags "-s -w" -o /go/bin/caddy .
 
 FROM alpine:3.23 AS runtime
-RUN apk add --no-cache ca-certificates mailcap
+# apk upgrade : les paquets de l'image de base (BusyBox, OpenSSL…) prennent leurs correctifs de sécurité sans attendre une
+# nouvelle image Alpine (2 décembre 2026 : busybox 1.37.0-r30 → r31, libssl3/libcrypto3 3.5.9-r0 → 3.5.10-r0).
+RUN apk upgrade --no-cache \
+    && apk add --no-cache ca-certificates mailcap
 RUN addgroup -S -g 10001 app && adduser -S -u 10001 -G app app
 # Binaire sans capacité de fichier (cap_net_bind_service) : compatible avec « cap_drop: ALL » et « no-new-privileges » ; le port 8080 n'en a pas besoin.
 COPY --from=caddy-build /go/bin/caddy /usr/local/bin/caddy
